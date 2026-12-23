@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sarpras MTs Unggulan Minhajut Tholabah</title>
+<style>
+body{margin:0;background:#f7f9f5;color:#14210f;font:15px/1.45 system-ui,sans-serif}
+header{display:flex;gap:12px;align-items:center;padding:12px 16px;background:#e8f3dc}header img{width:48px}
+nav,main{max-width:900px;margin:auto;padding:12px 16px}nav{display:flex;gap:6px;flex-wrap:wrap}
+button,input,select{font:inherit;min-height:44px;border:1px solid #c9d3c2;border-radius:6px;background:#fff;color:inherit;padding:8px 12px;box-sizing:border-box}
+button{font-weight:600;cursor:pointer}.p{background:#166534;color:#fff;border-color:#166534}
+form{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:20px}label{display:grid;gap:4px;font-weight:600}
+.c{background:#fff;border:1px solid #c9d3c2;border-radius:8px;padding:12px;margin-bottom:8px;overflow-wrap:anywhere}.c small{display:block;color:#4d5b47}.c button{margin:8px 8px 0 0}
+#pesan{position:sticky;bottom:0;background:#14210f;color:#fff;padding:12px 16px}#pesan:empty{display:none}
+</style></head><body>
+<header><img src="logo.png" alt="Lambang madrasah"><div><b>MTs Unggulan Minhajut Tholabah</b><br>Sarana dan prasarana <span id="siapa"></span></div></header>
+<nav id="nav"></nav><main id="m"></main><div id="pesan" role="status"></div>
+<script src="config.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const E=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k);return e};
+const K=['Baik','Rusak ringan','Rusak berat'];
+let token='',D=null,tab='Beranda',ubah=null,sibuk=false;
+const pesan=t=>$('pesan').textContent=t;
+async function server(fn,args,ok){if(sibuk)return;sibuk=true;pesan('Memproses…');
+ try{if(!API_URL.startsWith('https://'))throw new Error('Alamat API belum diisi di config.js.');
+  const res=await fetch(API_URL,{method:'POST',body:JSON.stringify({fn,args})});const r=await res.json().catch(()=>{throw new Error('Server tidak merespons dengan benar. Periksa pengaturan deployment.')});
+  if(r.error)throw new Error(r.error);sibuk=false;pesan('');ok(r.data)}
+ catch(e){sibuk=false;pesan(e.message);if(/Sesi berakhir/.test(e.message)){token='';masuk()}}}
+function api(aksi,d,t){server('api',[token,aksi,d],r=>{D=r;ubah=null;gambar();if(t)pesan(t)})}
+function form(isian,label,kirim){const f=E('form');isian.forEach(([n,l,o,v,tipe])=>{const i=o?E('select',{name:n},...o.map(x=>E('option',{textContent:x}))):E('input',{name:n,type:tipe||'text',required:n!=='dana',maxLength:200});if(v)i.value=v;f.append(E('label',{},l,i))});
+ f.append(E('button',{className:'p',textContent:label}));f.onsubmit=e=>{e.preventDefault();kirim(Object.fromEntries(new FormData(f)))};return f}
+function tombol(t,fn,yakin){const b=E('button',{type:'button',textContent:t});b.onclick=()=>{if(yakin&&!b.dataset.ok){b.dataset.ok=1;b.textContent='Ketuk lagi untuk '+t.toLowerCase()}else fn()};return b}
+const kartu=(judul,sub,...k)=>E('div',{className:'c'},E('b',{textContent:judul}),E('small',{textContent:sub}),...k);
+function masuk(){$('nav').textContent='';$('siapa').textContent='';$('m').replaceChildren(E('h2',{textContent:'Masuk'}),form([['u','Username'],['s','Kata sandi',0,'','password']],'Masuk',d=>server('login',[d.u,d.s],t=>{token=t;tab='Beranda';api('muat')})))}
+function gambar(){if(!token)return masuk();const m=$('m');m.textContent='';$('siapa').textContent='('+D.nama+')';
+ const menu=['Beranda','Barang','Lapor','Laporan',...(D.admin?['Akun']:[]),'Sandi'];
+ $('nav').replaceChildren(...menu.map(t=>E('button',{textContent:t,className:t===tab?'p':'',onclick:()=>{tab=t;ubah=null;gambar()}})),tombol('Keluar',()=>server('api',[token,'keluar'],()=>{token='';D=null;masuk()})));
+ if(tab==='Beranda'){const n=f=>D.barang.filter(f).reduce((a,x)=>a+Number(x.jumlah||0),0);
+  m.append(kartu('Total unit barang',n(()=>1)),kartu('Kondisi baik',n(x=>x.kondisi===K[0])),kartu('Rusak',n(x=>x.kondisi!==K[0])),kartu('Laporan belum selesai',D.laporan.filter(x=>x.status!=='Selesai').length))}
+ if(tab==='Barang'){if(D.admin){const x=ubah||{};m.append(E('h2',{textContent:ubah?'Ubah barang':'Tambah barang'}),form([['nama','Nama barang',0,x.nama],['kode','Kode inventaris',0,x.kode],['ruang','Ruangan',0,x.ruang],['jumlah','Jumlah',0,x.jumlah,'number'],['kondisi','Kondisi',K,x.kondisi],['dana','Sumber dana (boleh kosong)',0,x.dana]],'Simpan barang',d=>api('barang',{...d,id:x.id},'Barang tersimpan.')))}
+  const cari=E('input',{placeholder:'Cari nama, kode, atau ruangan',ariaLabel:'Cari barang'}),daftar=E('div');
+  const isi=()=>daftar.replaceChildren(...D.barang.filter(x=>(x.nama+' '+x.kode+' '+x.ruang).toLowerCase().includes(cari.value.toLowerCase())).map(x=>kartu(x.nama,[x.kode,x.ruang,x.jumlah+' unit',x.kondisi,x.dana].filter(Boolean).join(' | '),...(D.admin?[tombol('Ubah',()=>{ubah=x;gambar();scrollTo(0,0)}),tombol('Hapus',()=>api('hapusBarang',{id:x.id}),1)]:[]))));
+  cari.oninput=isi;cari.style.width='100%';m.append(cari,daftar);isi()}
+ if(tab==='Lapor')m.append(E('h2',{textContent:'Lapor kerusakan'}),form([['barang','Nama barang'],['ruang','Ruangan'],['tingkat','Tingkat kerusakan',K.slice(1)],['ket','Apa yang rusak?']],'Kirim laporan',d=>api('lapor',d,'Laporan terkirim.')));
+ if(tab==='Laporan')m.append(...(D.laporan.length?D.laporan.slice().reverse().map(x=>kartu(x.barang+', '+x.ruang,[x.tanggal,x.pelapor,x.tingkat,x.status].join(' | '),x.ket,...(D.admin?[E('br'),tombol('Proses',()=>api('status',{id:x.id,status:'Diproses'})),tombol('Selesai',()=>api('status',{id:x.id,status:'Selesai'}))]:[]))):[E('p',{textContent:'Belum ada laporan.'})]));
+ if(tab==='Akun')m.append(E('h2',{textContent:'Tambah akun guru'}),form([['username','Username'],['sandi','Kata sandi awal (min. 8)',0,'','password']],'Buat akun',d=>api('akun',d,'Akun dibuat.')),...D.akun.map(a=>kartu(a.username,a.peran,...(a.peran==='admin'?[]:[tombol('Hapus',()=>api('hapusAkun',{id:a.id}),1)]))));
+ if(tab==='Sandi')m.append(E('h2',{textContent:'Ganti kata sandi'}),form([['lama','Kata sandi lama',0,'','password'],['baru','Kata sandi baru (min. 8)',0,'','password']],'Simpan kata sandi',d=>api('sandi',d,'Kata sandi diganti.')))}
+masuk();
+</script></body></html>
